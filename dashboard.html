@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dashboard — BUK QRAttend Lecturer</title>
+  <link rel="stylesheet" href="assets/style.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+  <script src="assets/supabase.js" defer></script>
+  <style>
+    @media print {
+      body * { visibility: hidden; }
+      #print-area, #print-area * { visibility: visible; }
+      #print-area {
+        position: fixed; top: 0; left: 0;
+        width: 100%; height: 100%;
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+        background: white;
+      }
+    }
+  </style>
+</head>
+<body class="page-wrapper">
+
+<!-- NAVBAR -->
+<nav class="navbar">
+  <div class="navbar-brand">
+    <div class="logo-icon">BUK</div>
+    <div class="brand-text">BUK <span>QRAttend</span> — Lecturer</div>
+  </div>
+  <div class="navbar-actions">
+    <span class="navbar-user">Dr. <strong id="nav-name">—</strong></span>
+    <button class="btn btn-ghost btn-sm" onclick="logout()">Sign Out</button>
+  </div>
+</nav>
+
+<div class="dashboard">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-label">Main</div>
+      <nav class="sidebar-nav">
+        <a href="#" class="active" data-section="overview" onclick="showSection(this)">
+          <span class="nav-icon">📊</span> Overview
+        </a>
+        <a href="#" data-section="new-session" onclick="showSection(this)">
+          <span class="nav-icon">➕</span> New Session
+        </a>
+        <a href="#" data-section="sessions" onclick="showSection(this)">
+          <span class="nav-icon">📋</span> My Sessions
+        </a>
+        <a href="#" data-section="attendance" onclick="showSection(this)">
+          <span class="nav-icon">✅</span> Attendance
+        </a>
+        <a href="#" data-section="reports" onclick="showSection(this)">
+          <span class="nav-icon">📄</span> Export PDF
+        </a>
+      </nav>
+    </div>
+  </aside>
+
+  <main class="main-content">
+
+    <!-- OVERVIEW -->
+    <section id="section-overview" class="fade-in">
+      <div class="section-header">
+        <div>
+          <div class="section-title">Overview</div>
+          <div class="section-subtitle" id="overview-date"></div>
+        </div>
+        <button class="btn btn-primary btn-sm" onclick="triggerSection('new-session')">➕ New Session</button>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-card"><div class="stat-value" id="st-sessions">0</div><div class="stat-label">Total Sessions</div></div>
+        <div class="stat-card"><div class="stat-value" id="st-today">0</div><div class="stat-label">Today</div></div>
+        <div class="stat-card"><div class="stat-value" id="st-att">0</div><div class="stat-label">Total Attendance</div></div>
+        <div class="stat-card"><div class="stat-value" id="st-students">0</div><div class="stat-label">Unique Students</div></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Recent Sessions</div>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr><th>Course</th><th>Date</th><th>Level</th><th>Attended</th><th>Status</th></tr></thead>
+            <tbody id="recent-body"><tr><td colspan="5"><div class="spinner"></div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- NEW SESSION -->
+    <section id="section-new-session" style="display:none;" class="fade-in">
+      <div class="section-header">
+        <div>
+          <div class="section-title">Create New Session</div>
+          <div class="section-subtitle">A QR code will be generated automatically</div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;" class="two-col">
+
+        <!-- Form -->
+        <div class="card">
+          <div class="card-header"><div class="card-title">Session Details</div></div>
+          <div class="alert alert-error" id="sess-error"></div>
+          <div class="form-group">
+            <label class="form-label">Course Code</label>
+            <input type="text" id="s-code" class="form-control" placeholder="e.g. CSC 301"/>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Course Title</label>
+            <input type="text" id="s-title" class="form-control" placeholder="e.g. Data Structures"/>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Department</label>
+              <select id="s-dept" class="form-control">
+                <option value="">Select</option>
+                <option>Computer Science</option>
+                <option>Information Technology</option>
+                <option>Software Engineering</option>
+                <option>Cyber Security</option>
+                <option>Information Systems</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Level</label>
+              <select id="s-level" class="form-control">
+                <option value="">Select</option>
+                <option>100 Level</option>
+                <option>200 Level</option>
+                <option>300 Level</option>
+                <option>400 Level</option>
+                <option>500 Level</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Date</label>
+              <input type="date" id="s-date" class="form-control"/>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Start Time</label>
+              <input type="time" id="s-time" class="form-control"/>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">QR Expires In</label>
+            <select id="s-expiry" class="form-control">
+              <option value="5">5 minutes</option>
+              <option value="10" selected>10 minutes</option>
+              <option value="15">15 minutes</option>
+              <option value="20">20 minutes</option>
+              <option value="30">30 minutes</option>
+            </select>
+          </div>
+          <button class="btn btn-primary btn-full" id="create-btn" onclick="createSession()">
+            Generate QR Code
+          </button>
+        </div>
+
+        <!-- QR Display -->
+        <div class="card">
+          <div class="card-header"><div class="card-title">QR Code</div><div class="card-subtitle">Show this to students</div></div>
+          <div id="qr-placeholder" class="empty-state">
+            <div class="empty-icon">📱</div>
+            <p>Fill the form and click Generate QR Code.</p>
+          </div>
+          <div id="qr-display" style="display:none;" class="qr-display">
+            <div class="qr-wrapper">
+              <canvas id="qr-canvas"></canvas>
+            </div>
+            <div class="qr-timer" id="qr-countdown">10:00</div>
+            <div class="qr-timer-label">Time Remaining</div>
+            <div class="progress-bar" style="width:260px;margin-top:0.75rem;">
+              <div class="progress-fill" id="qr-progress" style="width:100%;"></div>
+            </div>
+            <div style="margin-top:1.25rem;display:flex;gap:0.75rem;flex-wrap:wrap;justify-content:center;">
+              <button class="btn btn-primary btn-sm" onclick="printQR()">🖨 Print QR</button>
+              <button class="btn btn-outline btn-sm" onclick="saveQR()">⬇ Save Image</button>
+              <button class="btn btn-ghost btn-sm" onclick="resetQR()">✕ Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <style>@media(max-width:768px){.two-col{grid-template-columns:1fr!important}}</style>
+    </section>
+
+    <!-- MY SESSIONS -->
+    <section id="section-sessions" style="display:none;" class="fade-in">
+      <div class="section-header">
+        <div><div class="section-title">My Sessions</div></div>
+        <button class="btn btn-outline btn-sm" onclick="loadSessions()">↻ Refresh</button>
+      </div>
+      <div class="card" style="padding:0;">
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr><th>Course</th><th>Dept</th><th>Level</th><th>Date</th><th>Time</th><th>Attended</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody id="sessions-body"><tr><td colspan="8"><div class="spinner"></div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ATTENDANCE -->
+    <section id="section-attendance" style="display:none;" class="fade-in">
+      <div class="section-header">
+        <div><div class="section-title">Attendance Records</div></div>
+      </div>
+      <div class="card" style="margin-bottom:1.25rem;">
+        <div class="form-row">
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label">Filter by Session</label>
+            <select id="att-filter" class="form-control" onchange="loadAttendance()">
+              <option value="">All Sessions</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label">Filter by Department</label>
+            <select id="att-dept" class="form-control" onchange="loadAttendance()">
+              <option value="">All Departments</option>
+              <option>Computer Science</option>
+              <option>Information Technology</option>
+              <option>Software Engineering</option>
+              <option>Cyber Security</option>
+              <option>Information Systems</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="padding:0;">
+        <div class="table-wrapper">
+          <table>
+            <thead><tr><th>Name</th><th>Reg. No.</th><th>Department</th><th>Level</th><th>Course</th><th>Scanned At</th></tr></thead>
+            <tbody id="att-body"><tr><td colspan="6"><div class="spinner"></div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- EXPORT PDF -->
+    <section id="section-reports" style="display:none;" class="fade-in">
+      <div class="section-header">
+        <div><div class="section-title">Export PDF Report</div></div>
+      </div>
+      <div class="card" style="max-width:480px;">
+        <div class="form-group">
+          <label class="form-label">Select Session</label>
+          <select id="pdf-session" class="form-control">
+            <option value="">All Sessions</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Report Title</label>
+          <input type="text" id="pdf-title" class="form-control" placeholder="e.g. CSC 301 Attendance"/>
+        </div>
+        <button class="btn btn-primary" id="pdf-btn" onclick="exportPDF()">📄 Download PDF</button>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- PRINT AREA (hidden, only shows on print) -->
+<div id="print-area" style="display:none;">
+  <div style="background:white;padding:2.5rem;border-radius:12px;text-align:center;max-width:400px;width:100%;font-family:'Inter',sans-serif;">
+    <div style="background:#0A1628;color:#C9A84C;padding:1rem;border-radius:8px;margin-bottom:1.5rem;">
+      <div style="font-size:1.4rem;font-weight:700;letter-spacing:1px;">BUK QRAttend</div>
+      <div style="font-size:0.8rem;color:#F0F4FF;margin-top:0.25rem;">Faculty of Computing — Bayero University Kano</div>
+    </div>
+    <canvas id="print-qr-canvas" style="margin-bottom:1.25rem;border:4px solid #0A1628;border-radius:8px;"></canvas>
+    <div id="print-course" style="font-size:1.1rem;font-weight:700;color:#0A1628;margin-bottom:0.4rem;"></div>
+    <div id="print-meta" style="font-size:0.85rem;color:#555;margin-bottom:0.4rem;"></div>
+    <div id="print-lecturer" style="font-size:0.85rem;color:#555;margin-bottom:1rem;"></div>
+    <div style="background:#f5f5f5;border-radius:6px;padding:0.75rem;font-size:0.78rem;color:#777;">
+      Scan with BUK QRAttend Student Portal to mark attendance
+    </div>
+    <div style="margin-top:1.25rem;font-size:0.72rem;color:#aaa;">
+      Proposed by Faculty of Computing, Bayero University Kano
+    </div>
+  </div>
+</div>
+
+<div class="app-footer">
+  Proposed by <span>Faculty of Computing, Bayero University Kano</span>
+</div>
+
+<script>
+let currentUser = null;
+let qrInterval  = null;
+let lastQRUrl   = '';
+let lastSession = null;
+
+window.addEventListener('load', async () => {
+  currentUser = requireAuth('lecturer', 'index.html');
+  document.getElementById('nav-name').textContent = currentUser.name.split(' ').slice(0,2).join(' ');
+  document.getElementById('overview-date').textContent = new Date().toLocaleDateString('en-GB', {
+    weekday:'long', year:'numeric', month:'long', day:'numeric'
+  });
+  document.getElementById('s-date').value = new Date().toISOString().split('T')[0];
+  await loadOverview();
+  await populateSessionDropdowns();
+});
+
+// ── Navigation ──────────────────────────────────────────────
+function showSection(link) {
+  event.preventDefault();
+  const name = link.dataset.section;
+  document.querySelectorAll('main > section').forEach(s => s.style.display = 'none');
+  document.getElementById('section-' + name).style.display = 'block';
+  document.querySelectorAll('.sidebar-nav a').forEach(a => a.classList.remove('active'));
+  link.classList.add('active');
+  if (name === 'sessions')   loadSessions();
+  if (name === 'attendance') loadAttendance();
+}
+
+function triggerSection(name) {
+  const link = document.querySelector(`[data-section="${name}"]`);
+  if (link) { link.click(); }
+}
+
+// ── Overview ─────────────────────────────────────────────────
+async function loadOverview() {
+  try {
+    const today = new Date().toISOString().split('T')[0];
+    const { data: sessions } = await db.from('sessions').select('id,date').eq('lecturer_id', currentUser.id);
+    const { data: att } = await db.from('attendance')
+      .select('student_id, sessions!inner(lecturer_id)')
+      .eq('sessions.lecturer_id', currentUser.id);
+
+    document.getElementById('st-sessions').textContent = sessions?.length || 0;
+    document.getElementById('st-today').textContent = sessions?.filter(s => s.date === today).length || 0;
+    document.getElementById('st-att').textContent = att?.length || 0;
+    document.getElementById('st-students').textContent = new Set(att?.map(a => a.student_id)).size;
+
+    const { data: recent } = await db.from('sessions')
+      .select('*, attendance(count)')
+      .eq('lecturer_id', currentUser.id)
+      .order('created_at', { ascending: false })
+      .limit(5);
+
+    const tbody = document.getElementById('recent-body');
+    if (!recent?.length) {
+      tbody.innerHTML = `<tr><td colspan="5"><div class="empty-state"><div class="empty-icon">📋</div><p>No sessions yet. Create your first session.</p></div></td></tr>`;
+      return;
+    }
+    tbody.innerHTML = recent.map(s => {
+      const expired = new Date() > new Date(s.expires_at);
+      return `<tr>
+        <td><strong>${s.course_code}</strong><br/><span style="font-size:0.78rem;color:var(--muted)">${s.course_title}</span></td>
+        <td>${formatDate(s.date)}</td>
+        <td><span class="chip">${s.level}</span></td>
+        <td><span class="badge badge-gold">${s.attendance?.[0]?.count || 0}</span></td>
+        <td>${expired ? '<span class="badge badge-muted">Expired</span>' : '<span class="badge badge-success">Active</span>'}</td>
+      </tr>`;
+    }).join('');
+  } catch(e) { console.error(e); }
+}
+
+// ── Create Session ───────────────────────────────────────────
+async function createSession() {
+  const code   = document.getElementById('s-code').value.trim().toUpperCase();
+  const title  = document.getElementById('s-title').value.trim();
+  const dept   = document.getElementById('s-dept').value;
+  const level  = document.getElementById('s-level').value;
+  const date   = document.getElementById('s-date').value;
+  const time   = document.getElementById('s-time').value;
+  const expMin = parseInt(document.getElementById('s-expiry').value);
+
+  if (!code || !title || !dept || !level || !date || !time)
+    return showSessAlert('Please fill in all fields.');
+
+  const btn = document.getElementById('create-btn');
+  btn.disabled = true; btn.textContent = 'Creating...';
+
+  try {
+    const qrToken   = generateQRToken();
+    const expiresAt = new Date(Date.now() + expMin * 60000).toISOString();
+    // Student site URL — update this after deploying student site
+    const studentSiteUrl = 'https://YOUR-STUDENT-GITHUB-USERNAME.github.io/buk-qrattend-student';
+    const scanUrl = `${studentSiteUrl}/scan.html?token=${qrToken}`;
+
+    const { data: session, error } = await db.from('sessions').insert({
+      lecturer_id: currentUser.id,
+      course_code: code, course_title: title,
+      department: dept, level, date,
+      start_time: time, expires_at: expiresAt, qr_token: qrToken
+    }).select().single();
+
+    if (error) throw error;
+
+    lastSession = { ...session, scanUrl };
+    lastQRUrl   = scanUrl;
+
+    document.getElementById('qr-placeholder').style.display = 'none';
+    document.getElementById('qr-display').style.display = 'flex';
+
+    await QRCode.toCanvas(document.getElementById('qr-canvas'), scanUrl, {
+      width: 260, color: { dark: '#0A1628', light: '#FFFFFF' }
+    });
+
+    startTimer(expMin * 60);
+    showToast('Session created! Show QR to students.', 'success');
+    loadOverview();
+    populateSessionDropdowns();
+
+  } catch(e) {
+    showSessAlert(e.message || 'Failed to create session.');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Generate QR Code';
+  }
+}
+
+function showSessAlert(msg) {
+  const el = document.getElementById('sess-error');
+  el.textContent = msg; el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 5000);
+}
+
+// ── QR Timer ─────────────────────────────────────────────────
+function startTimer(total) {
+  clearInterval(qrInterval);
+  let rem = total;
+  const tick = () => {
+    const m = Math.floor(rem / 60), s = rem % 60;
+    document.getElementById('qr-countdown').textContent =
+      `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    document.getElementById('qr-progress').style.width = `${(rem / total) * 100}%`;
+    if (rem <= 60) {
+      document.getElementById('qr-countdown').classList.add('urgent');
+      document.getElementById('qr-progress').classList.add('urgent');
+    }
+    if (rem <= 0) { clearInterval(qrInterval); showToast('QR code has expired.', 'error'); }
+    rem--;
+  };
+  tick();
+  qrInterval = setInterval(tick, 1000);
+}
+
+function resetQR() {
+  clearInterval(qrInterval);
+  document.getElementById('qr-display').style.display = 'none';
+  document.getElementById('qr-placeholder').style.display = 'block';
+  document.getElementById('qr-countdown').classList.remove('urgent');
+  document.getElementById('qr-progress').classList.remove('urgent');
+}
+
+function saveQR() {
+  const canvas = document.getElementById('qr-canvas');
+  const link = document.createElement('a');
+  link.download = `BUKQRAttend_${lastSession?.course_code || 'QR'}.png`;
+  link.href = canvas.toDataURL();
+  link.click();
+}
+
+async function printQR() {
+  if (!lastQRUrl || !lastSession) return showToast('No QR to print.', 'error');
+
+  document.getElementById('print-area').style.display = 'flex';
+  await QRCode.toCanvas(document.getElementById('print-qr-canvas'), lastQRUrl, {
+    width: 220, color: { dark: '#0A1628', light: '#FFFFFF' }
+  });
+  document.getElementById('print-course').textContent =
+    `${lastSession.course_code} — ${lastSession.course_title}`;
+  document.getElementById('print-meta').textContent =
+    `${lastSession.department} | ${lastSession.level} | ${formatDate(lastSession.date)} ${formatTime(lastSession.start_time)}`;
+  document.getElementById('print-lecturer').textContent =
+    `Lecturer: ${currentUser.name}`;
+
+  setTimeout(() => {
+    window.print();
+    document.getElementById('print-area').style.display = 'none';
+  }, 300);
+}
+
+// ── Load Sessions ────────────────────────────────────────────
+async function loadSessions() {
+  const tbody = document.getElementById('sessions-body');
+  tbody.innerHTML = `<tr><td colspan="8"><div class="spinner"></div></td></tr>`;
+  const { data } = await db.from('sessions')
+    .select('*, attendance(count)')
+    .eq('lecturer_id', currentUser.id)
+    .order('date', { ascending: false });
+
+  if (!data?.length) {
+    tbody.innerHTML = `<tr><td colspan="8"><div class="empty-state"><div class="empty-icon">📋</div><p>No sessions yet.</p></div></td></tr>`;
+    return;
+  }
+  tbody.innerHTML = data.map(s => {
+    const expired = new Date() > new Date(s.expires_at);
+    return `<tr>
+      <td><strong>${s.course_code}</strong><br/><span style="font-size:0.78rem;color:var(--muted)">${s.course_title}</span></td>
+      <td><span class="chip">${s.department}</span></td>
+      <td><span class="chip">${s.level}</span></td>
+      <td>${formatDate(s.date)}</td>
+      <td>${formatTime(s.start_time)}</td>
+      <td><span class="badge badge-gold">${s.attendance?.[0]?.count || 0}</span></td>
+      <td>${expired ? '<span class="badge badge-muted">Expired</span>' : '<span class="badge badge-success">Active</span>'}</td>
+      <td><button class="btn btn-ghost btn-sm" onclick="viewAtt('${s.id}','${s.course_code}')">View</button></td>
+    </tr>`;
+  }).join('');
+}
+
+// ── Load Attendance ──────────────────────────────────────────
+async function loadAttendance() {
+  const tbody = document.getElementById('att-body');
+  tbody.innerHTML = `<tr><td colspan="6"><div class="spinner"></div></td></tr>`;
+  const sessFilter = document.getElementById('att-filter')?.value;
+  const deptFilter = document.getElementById('att-dept')?.value;
+
+  let query = db.from('attendance')
+    .select('*, students(*), sessions!inner(*, lecturer_id)')
+    .eq('sessions.lecturer_id', currentUser.id)
+    .order('scanned_at', { ascending: false });
+  if (sessFilter) query = query.eq('session_id', sessFilter);
+
+  const { data } = await query;
+  let records = data || [];
+  if (deptFilter) records = records.filter(r => r.students?.department === deptFilter);
+
+  if (!records.length) {
+    tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="empty-icon">✅</div><p>No attendance records yet.</p></div></td></tr>`;
+    return;
+  }
+  tbody.innerHTML = records.map(r => `<tr>
+    <td><strong>${r.students?.full_name || '—'}</strong></td>
+    <td>${r.students?.reg_number || '—'}</td>
+    <td><span class="chip">${r.students?.department || '—'}</span></td>
+    <td><span class="chip">${r.students?.level || '—'}</span></td>
+    <td>${r.sessions?.course_code || '—'}</td>
+    <td>${new Date(r.scanned_at).toLocaleString('en-GB')}</td>
+  </tr>`).join('');
+}
+
+async function viewAtt(sessionId, courseCode) {
+  document.querySelector('[data-section="attendance"]').click();
+  document.getElementById('att-filter').value = sessionId;
+  await loadAttendance();
+}
+
+// ── Populate Dropdowns ───────────────────────────────────────
+async function populateSessionDropdowns() {
+  const { data } = await db.from('sessions')
+    .select('id,course_code,date')
+    .eq('lecturer_id', currentUser.id)
+    .order('date', { ascending: false });
+
+  ['att-filter', 'pdf-session'].forEach(id => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    const existing = [...sel.options].map(o => o.value);
+    (data || []).forEach(s => {
+      if (!existing.includes(s.id)) {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = `${s.course_code} — ${formatDate(s.date)}`;
+        sel.appendChild(opt);
+      }
+    });
+  });
+}
+
+// ── Export PDF ───────────────────────────────────────────────
+async function exportPDF() {
+  const sessId = document.getElementById('pdf-session').value;
+  const title  = document.getElementById('pdf-title').value || 'Attendance Report';
+  const btn = document.getElementById('pdf-btn');
+  btn.disabled = true; btn.textContent = 'Generating...';
+
+  try {
+    let query = db.from('attendance')
+      .select('*, students(*), sessions!inner(*, lecturer_id)')
+      .eq('sessions.lecturer_id', currentUser.id);
+    if (sessId) query = query.eq('session_id', sessId);
+    const { data } = await query.order('scanned_at');
+
+    // Build printable HTML and trigger print as PDF
+    const rows = (data || []).map((r, i) => `
+      <tr style="background:${i % 2 === 0 ? '#f9f9f9' : 'white'}">
+        <td style="padding:8px;border:1px solid #ddd;">${i + 1}</td>
+        <td style="padding:8px;border:1px solid #ddd;">${r.students?.full_name || '—'}</td>
+        <td style="padding:8px;border:1px solid #ddd;">${r.students?.reg_number || '—'}</td>
+        <td style="padding:8px;border:1px solid #ddd;">${r.students?.department || '—'}</td>
+        <td style="padding:8px;border:1px solid #ddd;">${r.sessions?.course_code || '—'}</td>
+        <td style="padding:8px;border:1px solid #ddd;">${new Date(r.scanned_at).toLocaleString('en-GB')}</td>
+      </tr>`).join('');
+
+    const win = window.open('', '_blank');
+    win.document.write(`
+      <html><head><title>${title}</title>
+      <style>body{font-family:Arial,sans-serif;padding:2rem;}h1{color:#0A1628;}table{width:100%;border-collapse:collapse;}th{background:#0A1628;color:#C9A84C;padding:10px;border:1px solid #ddd;text-align:left;}footer{margin-top:2rem;font-size:0.75rem;color:#888;}</style>
+      </head><body>
+      <div style="display:flex;align-items:center;gap:1rem;margin-bottom:1.5rem;">
+        <div style="background:#0A1628;color:#C9A84C;padding:0.5rem 1rem;border-radius:6px;font-weight:700;font-size:1.1rem;">BUK QRAttend</div>
+        <div><h2 style="margin:0;color:#0A1628;">${title}</h2>
+        <p style="margin:0;color:#555;font-size:0.85rem;">Lecturer: ${currentUser.name} | Generated: ${new Date().toLocaleString('en-GB')}</p></div>
+      </div>
+      <table><thead><tr><th>#</th><th>Name</th><th>Reg. No.</th><th>Department</th><th>Course</th><th>Scanned At</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+      <p style="margin-top:1rem;color:#555;">${data?.length || 0} student(s) total</p>
+      <footer>Proposed by Faculty of Computing, Bayero University Kano</footer>
+      </body></html>`);
+    win.document.close();
+    setTimeout(() => win.print(), 500);
+    showToast('PDF ready — use Print → Save as PDF', 'success');
+  } catch(e) {
+    showToast('Export failed: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = '📄 Download PDF';
+  }
+}
+
+function logout() {
+  clearInterval(qrInterval);
+  db.auth.signOut();
+  clearUserSession('lecturer');
+  window.location.href = 'index.html';
+}
+</script>
+
+</body>
+</html>

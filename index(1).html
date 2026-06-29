@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>BUK QRAttend — Lecturer Portal</title>
+  <link rel="stylesheet" href="assets/style.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="assets/supabase.js" defer></script>
+</head>
+<body>
+
+<div class="auth-page">
+  <div class="auth-card fade-in">
+
+    <div class="auth-logo">
+      <div class="logo-badge">BUK</div>
+      <h1>BUK QRAttend</h1>
+      <p>Lecturer Portal</p>
+    </div>
+
+    <div class="auth-tabs">
+      <button class="auth-tab active" onclick="switchTab('login')">Sign In</button>
+      <button class="auth-tab" onclick="switchTab('register')">Register</button>
+    </div>
+
+    <!-- LOGIN -->
+    <div id="login-form">
+      <div class="alert alert-error" id="login-error"></div>
+      <div class="alert alert-success" id="login-success"></div>
+
+      <div class="form-group">
+        <label class="form-label">Staff ID</label>
+        <input type="text" id="login-staffid" class="form-control" placeholder="e.g. BUK/STAFF/0012"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input type="password" id="login-password" class="form-control" placeholder="Enter your password"/>
+      </div>
+      <button class="btn btn-primary btn-full" id="login-btn" onclick="handleLogin()">Sign In</button>
+      <div class="auth-footer">
+        No account? <a href="#" onclick="switchTab('register')">Register here</a>
+      </div>
+    </div>
+
+    <!-- REGISTER -->
+    <div id="register-form" style="display:none;">
+      <div class="alert alert-error" id="reg-error"></div>
+      <div class="alert alert-success" id="reg-success"></div>
+
+      <div class="form-group">
+        <label class="form-label">Full Name</label>
+        <input type="text" id="reg-name" class="form-control" placeholder="Dr. Aminu Musa"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Staff ID</label>
+        <input type="text" id="reg-staffid" class="form-control" placeholder="e.g. BUK/STAFF/0012"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Department</label>
+        <select id="reg-department" class="form-control">
+          <option value="">Select Department</option>
+          <option>Computer Science</option>
+          <option>Information Technology</option>
+          <option>Software Engineering</option>
+          <option>Cyber Security</option>
+          <option>Information Systems</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input type="password" id="reg-password" class="form-control" placeholder="Min. 8 characters"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Confirm Password</label>
+        <input type="password" id="reg-confirm" class="form-control" placeholder="Repeat password"/>
+      </div>
+      <button class="btn btn-primary btn-full" id="reg-btn" onclick="handleRegister()">Create Account</button>
+      <div class="auth-footer">
+        Already registered? <a href="#" onclick="switchTab('login')">Sign in</a>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="app-footer">
+  Proposed by <span>Faculty of Computing, Bayero University Kano</span>
+</div>
+
+<script>
+window.addEventListener('load', () => {
+  if (getCurrentUser('lecturer')) window.location.href = 'dashboard.html';
+});
+
+function switchTab(tab) {
+  const isLogin = tab === 'login';
+  document.getElementById('login-form').style.display = isLogin ? 'block' : 'none';
+  document.getElementById('register-form').style.display = isLogin ? 'none' : 'block';
+  document.querySelectorAll('.auth-tab').forEach((t, i) => {
+    t.classList.toggle('active', isLogin ? i === 0 : i === 1);
+  });
+}
+
+function showAlert(id, msg) {
+  const el = document.getElementById(id);
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 5000);
+}
+
+function setBtn(id, loading, label) {
+  const btn = document.getElementById(id);
+  btn.disabled = loading;
+  btn.textContent = loading ? 'Please wait...' : label;
+}
+
+async function handleLogin() {
+  const staffId  = document.getElementById('login-staffid').value.trim();
+  const password = document.getElementById('login-password').value;
+  if (!staffId || !password) return showAlert('login-error', 'Please fill in all fields.');
+
+  setBtn('login-btn', true, 'Sign In');
+  try {
+    const email = generateEmail(staffId, 'lecturer');
+    const { data, error } = await db.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+
+    const { data: lecturer, error: pErr } = await db
+      .from('lecturers').select('*').eq('staff_id', staffId.toUpperCase()).single();
+    if (pErr || !lecturer) throw new Error('Lecturer profile not found.');
+
+    saveUserSession('lecturer', {
+      id: lecturer.id,
+      name: lecturer.full_name,
+      staffId: lecturer.staff_id,
+      department: lecturer.department,
+      authId: data.user.id
+    });
+
+    showToast('Welcome back, ' + lecturer.full_name.split(' ')[0] + '!', 'success');
+    setTimeout(() => window.location.href = 'dashboard.html', 800);
+  } catch(err) {
+    showAlert('login-error', err.message || 'Login failed. Check your credentials.');
+  } finally {
+    setBtn('login-btn', false, 'Sign In');
+  }
+}
+
+async function handleRegister() {
+  const name     = document.getElementById('reg-name').value.trim();
+  const staffId  = document.getElementById('reg-staffid').value.trim().toUpperCase();
+  const dept     = document.getElementById('reg-department').value;
+  const password = document.getElementById('reg-password').value;
+  const confirm  = document.getElementById('reg-confirm').value;
+
+  if (!name || !staffId || !dept || !password || !confirm)
+    return showAlert('reg-error', 'All fields are required.');
+  if (password.length < 8)
+    return showAlert('reg-error', 'Password must be at least 8 characters.');
+  if (password !== confirm)
+    return showAlert('reg-error', 'Passwords do not match.');
+
+  setBtn('reg-btn', true, 'Create Account');
+  try {
+    const email = generateEmail(staffId, 'lecturer');
+    const { error: authErr } = await db.auth.signUp({ email, password });
+    if (authErr) throw authErr;
+
+    const { error: insertErr } = await db.from('lecturers').insert({
+      full_name: name, staff_id: staffId, department: dept, email
+    });
+    if (insertErr) throw insertErr;
+
+    showAlert('reg-success', '✓ Account created! You can now sign in.');
+    setTimeout(() => switchTab('login'), 2000);
+  } catch(err) {
+    showAlert('reg-error', err.message?.includes('already') ?
+      'This Staff ID is already registered.' : err.message || 'Registration failed.');
+  } finally {
+    setBtn('reg-btn', false, 'Create Account');
+  }
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  const loginVisible = document.getElementById('login-form').style.display !== 'none';
+  if (loginVisible) handleLogin(); else handleRegister();
+});
+</script>
+
+</body>
+</html>
